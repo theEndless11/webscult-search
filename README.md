@@ -4,9 +4,26 @@
 
 Webscult Search provides a browser interface and a SearXNG-powered JSON API for web, news, image, video and file searches. This guide shows how to find recent articles and collect their source links from a server-side application.
 
+## Start with one request
+
+1. [Create an account](https://search.webscult.tech/auth/signup) and get a key from the [dashboard](https://search.webscult.tech/dashboard).
+2. Set the server environment variable `ENDLESS_SEARCH_KEY` to your key. Keep it out of frontend bundles, public repositories, URLs and screenshots.
+3. Try the curl example below. A successful JSON response contains a `results` list. Start with each result’s `title` and `url`. Additional fields can vary by source.
+
+**Endpoint** — `GET https://search.webscult.tech/api/v1/search`  
+**Authentication** — Send the key in the `X-API-Key` header.
+
+| Query parameter | When to use it |
+| --- | --- |
+| `q` | Required. Send a nonempty search phrase. |
+| `type` | Choose `web`, `news`, `images`, `videos` or `files`. |
+| `time_range` | Limit results to `day`, `week`, `month` or `year`. Omit for an unrestricted date range. |
+| `language` | Request a language such as `en`, `fr` or `es`. |
+| `safesearch` | Use `2` for strict filtering or `1` for moderate filtering. |
+
 ## Find news from the past week
 
-Set `ENDLESS_SEARCH_KEY` in your server environment. Keep the key out of browser JavaScript, public repositories, URLs and screenshots.
+Use the same query in the [request builder](https://search.webscult.tech/docs) to compare news and web results.
 
 ```bash
 curl --fail-with-body --get 'https://search.webscult.tech/api/v1/search' \
@@ -52,6 +69,30 @@ for (const result of results ?? []) {
 }
 ```
 
+## Search from Python
+
+This example uses the Python standard library. It reads the key from the same environment variable and prints up to five results. It also reports the remaining daily quota when available.
+
+```python
+import json
+import os
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+params = urlencode({"q": "accessible game controls", "type": "web", "language": "en"})
+request = Request(
+    "https://search.webscult.tech/api/v1/search?" + params,
+    headers={"X-API-Key": os.environ["ENDLESS_SEARCH_KEY"]},
+)
+with urlopen(request, timeout=20) as response:
+    print("Requests left today:", response.headers.get("X-RateLimit-Remaining", "unknown"))
+    data = json.load(response)
+
+for result in data.get("results", [])[:5]:
+    if result.get("url"):
+        print(result.get("title") or "Untitled", result["url"])
+```
+
 ## Choose the right query
 
 | Goal | Parameters |
@@ -64,3 +105,19 @@ for (const result of results ?? []) {
 The free tier includes 200 API requests per day. The daily counter resets at midnight UTC. If a query returns no results, first remove the time filter and try again. For a research assistant, verify the linked page before citing a search snippet.
 
 [Try the request builder](https://search.webscult.tech/docs) · [Check service status](https://search.webscult.tech/status)
+
+
+## Troubleshooting
+
+| HTTP response | What to check |
+| --- | --- |
+| 400 | Confirm that `q` contains text after trimming spaces. |
+| 401 | Check that the server loaded the key and sent the header. Check the dashboard for a revoked key. |
+| 429 | Stop the current batch. Read `Retry-After` in seconds before scheduling another request. |
+| 503 | Check [service status](https://search.webscult.tech/status). Retry later with a delay and a limit on attempts. |
+
+Successful requests report `X-RateLimit-Limit` and `X-RateLimit-Remaining`. The `X-RateLimit-Reset` value is a Unix timestamp in seconds. To budget a scheduled job, multiply the number of queries per run by the number of runs per day. Six queries every hour use 144 of the 200 free requests, leaving 56 for testing or retries.
+
+## Contact Webscult Search
+
+Email [endlessSocial98@gmail.com](mailto:endlessSocial98@gmail.com) for API support, integration questions or feedback. Include the HTTP status, approximate UTC time and a minimal example with a public sample query. Remove keys, cookies and personal information before sending.
